@@ -381,6 +381,11 @@ int Client::StartSynch() {
     } else if (isTripTime(mSettings) || isPeriodicBurst(mSettings)) {
         reportstruct->packetLen = SendFirstPayload();
     }
+    // Listener-spawned reverse sender (UDP/TCP): isServerReverse skips the block
+    // above, so it never slept until --txstart-time; traffic started immediately.
+    if (isServerReverse(mSettings) && isTxStartTime(mSettings) && !delay_test_exchange) {
+        clock_usleep_abstime(&mSettings->txstart_epoch);
+    }
     if (isIsochronous(mSettings) || isPeriodicBurst(mSettings) || isBounceBack(mSettings)) {
         Timestamp tmp;
         if (isTxStartTime(mSettings)) {
