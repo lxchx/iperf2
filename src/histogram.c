@@ -68,7 +68,7 @@ struct histogram *histogram_init(unsigned int bincount, unsigned int binwidth, f
         free(this);
         return (NULL);
     }
-    this->myname = (char *)malloc(sizeof(strlen(name)));
+    this->myname = (char *)malloc(strlen(name + 1));
     if (!this->myname) {
         fprintf(stderr, "Malloc failure in histogram init n\n");
         free(this->mybins);

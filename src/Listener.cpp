@@ -82,6 +82,7 @@
 #include "SocketAddr.h"
 #include "payloads.h"
 #include "delay.h"
+#include <cstddef>
 #include "bpfs.h"
 
 /* -------------------------------------------------------------------
@@ -1353,22 +1354,44 @@ bool Listener::apply_client_settings_tcp(thread_Settings *server) {
                     }
                     if ((lowerflags & HEADER_CCA) && !isCongestionControl(server)) {
 #if HAVE_DECL_TCP_CONGESTION
-                        int ccalen = ntohs(hdr->cca.cca_length);
-                        setCongestionControl(server);
-                        setEnhanced(server);
-                        server->mCongestion = new char[ccalen + 1];
-                        if (server->mCongestion) {
-                            strncpy(server->mCongestion, hdr->cca.value, ccalen);
-                            server->mCongestion[ccalen] = '\0';
-                            Socklen_t len = strlen(server->mCongestion) + 1;
-                            int rc = setsockopt(server->mSock, IPPROTO_TCP, TCP_CONGESTION, server->mCongestion, len);
-                            if (rc == SOCKET_ERROR) {
-                                fprintf(stderr,
-                                        "Attempt to set '%s' congestion "
-                                        "control failed: %s\n",
-                                        server->mCongestion, strerror(errno));
-                                unsetCongestionControl(server);
-                                DELETE_ARRAY(server->mCongestion);
+                        const int cca_base_off =
+                            static_cast<int>(offsetof(struct client_tcp_testhdr, cca));
+                        const int cca_value_off =
+                            static_cast<int>(offsetof(struct client_tcp_testhdr, cca.value));
+                        if (nread < cca_base_off + static_cast<int>(sizeof(uint16_t))) {
+                            WARN(1, "truncated TCP test header, ignoring CCA");
+                        } else {
+                            unsigned int decl = ntohs(hdr->cca.cca_length);
+                            if (decl == 0U) {
+                                WARN(1, "invalid CCA length, ignoring");
+                            } else if (decl > static_cast<unsigned int>(TCP_CCA_NAME_MAX)) {
+                                WARN(1, "CCA name too long, ignoring");
+                            } else if (cca_value_off + static_cast<int>(decl) > nread) {
+                                WARN(1, "CCA length exceeds received header, ignoring");
+                            } else {
+                                int ccalen = static_cast<int>(decl);
+                                setCongestionControl(server);
+                                setEnhanced(server);
+                                server->mCongestion = new char[static_cast<size_t>(ccalen) + 1];
+                                if (!server->mCongestion) {
+                                    unsetCongestionControl(server);
+                                } else {
+                                    memcpy(server->mCongestion, hdr->cca.value,
+                                           static_cast<size_t>(ccalen));
+                                    server->mCongestion[ccalen] = '\0';
+                                    Socklen_t len =
+                                        static_cast<Socklen_t>(strlen(server->mCongestion) + 1);
+                                    int rc = setsockopt(server->mSock, IPPROTO_TCP, TCP_CONGESTION,
+                                                        server->mCongestion, len);
+                                    if (rc == SOCKET_ERROR) {
+                                        fprintf(stderr,
+                                                "Attempt to set '%s' congestion "
+                                                "control failed: %s\n",
+                                                server->mCongestion, strerror(errno));
+                                        unsetCongestionControl(server);
+                                        DELETE_ARRAY(server->mCongestion);
+                                    }
+                                }
                             }
                         }
 #endif
