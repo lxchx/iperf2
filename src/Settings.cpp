@@ -3086,10 +3086,17 @@ int Settings_GenerateClientHdr(struct thread_Settings *client, void *testhdr, st
         hdr->extend.upperflags = htons(upperflags);
         hdr->extend.lowerflags = htons(lowerflags);
 
-        // isoch payload is an enclave field between v 0.13 and v0.14
-        // so figure out if it's there now - UDP only
-        // will be filled in by the client write
-        if (isTripTime(client) || isFQPacing(client) || isIsochronous(client)) len += sizeof(struct isoch_payload);
+        // isoch_payload sits before start_fq in struct client_udp_testhdr.
+        // len is returned as pktlen for the first UDP send(); it must cover
+        // start_fq when --txstart-time / --trip-times / --fq-rate fill those
+        // fields (TCP adds sizeof(start_fq) explicitly; UDP did not and could
+        // truncate the first datagram so the server never saw --txstart-time).
+        if (isTripTime(client) || isFQPacing(client) || isTxStartTime(client)) {
+            len += sizeof(struct isoch_payload);
+            len += sizeof(struct client_hdrext_starttime_fq);
+        } else if (isIsochronous(client)) {
+            len += sizeof(struct isoch_payload);
+        }
 
         if (len > 0) {
             len += sizeof(struct UDP_datagram);

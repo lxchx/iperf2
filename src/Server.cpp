@@ -600,7 +600,8 @@ void Server::ClientReverseFirstRead(void) {
     // server (no listener) and need the initial header Case of --trip-times and
     // --reverse or
     // --fullduplex, listener handles normal case
-    if (isReverse(mSettings) && (isTripTime(mSettings) || isPeriodicBurst(mSettings) || isIsochronous(mSettings))) {
+    if (isReverse(mSettings) &&
+        (isTripTime(mSettings) || isPeriodicBurst(mSettings) || isIsochronous(mSettings) || isTxStartTime(mSettings))) {
         int nread = 0;
         uint32_t flags = 0;
         int readlen = 0;
@@ -620,6 +621,9 @@ void Server::ClientReverseFirstRead(void) {
                     flags = ntohl(udp_pkt->base.flags);
                     mSettings->sent_time.tv_sec = 0;
                     if (isTripTime(mSettings)) {
+                        mSettings->sent_time.tv_sec = ntohl(udp_pkt->start_fq.start_tv_sec);
+                        mSettings->sent_time.tv_usec = ntohl(udp_pkt->start_fq.start_tv_usec);
+                    } else if (isTxStartTime(mSettings)) {
                         mSettings->sent_time.tv_sec = ntohl(udp_pkt->start_fq.start_tv_sec);
                         mSettings->sent_time.tv_usec = ntohl(udp_pkt->start_fq.start_tv_usec);
                     }
@@ -720,6 +724,9 @@ bool Server::InitTrafficLoop(void) {
             exit(-1);
     }
     if (isReverse(mSettings)) {
+        // Refresh after optional txstart sleep above so accept/report times match
+        // the receive window (fixes UDP --reverse + --txstart-time vs -t).
+        now.setnow();
         mSettings->accept_time.tv_sec = now.getSecs();
         mSettings->accept_time.tv_usec = now.getUsecs();
         ClientReverseFirstRead();
