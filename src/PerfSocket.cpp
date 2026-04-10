@@ -85,6 +85,17 @@
  * These are optional performance tuning factors.
  * ------------------------------------------------------------------- */
 void SetSocketOptions(struct thread_Settings *inSettings) {
+#ifdef WIN32
+    if (isUDP(inSettings)) {
+        /* Disable ICMP "port unreachable" -> WSAECONNRESET on next recvfrom (KB 263823).
+         * Without this, FATALUDPREADERR treats 10054 as fatal and the UDP server can die
+         * after one misbehaving client. Linux/macOS ignore these ICMP errors on UDP. */
+        BOOL bNewBehavior = FALSE;
+        DWORD dwBytesReturned = 0;
+        WSAIoctl(inSettings->mSock, SIO_UDP_CONNRESET, &bNewBehavior, sizeof(bNewBehavior), NULL, 0, &dwBytesReturned,
+                 NULL, NULL);
+    }
+#endif
     // set the TCP window size (socket buffer sizes)
     // also the UDP buffer size
     // must occur before call to accept() for large window sizes
