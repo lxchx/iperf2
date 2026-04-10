@@ -82,7 +82,6 @@
 #include "SocketAddr.h"
 #include "payloads.h"
 #include "delay.h"
-#include <cstddef>
 #include "bpfs.h"
 
 /* -------------------------------------------------------------------
@@ -1354,10 +1353,11 @@ bool Listener::apply_client_settings_tcp(thread_Settings *server) {
                     }
                     if ((lowerflags & HEADER_CCA) && !isCongestionControl(server)) {
 #if HAVE_DECL_TCP_CONGESTION
+                        const char *const hdr_bytes = reinterpret_cast<const char *>(hdr);
                         const int cca_base_off =
-                            static_cast<int>(offsetof(struct client_tcp_testhdr, cca));
-                        const int cca_value_off =
-                            static_cast<int>(offsetof(struct client_tcp_testhdr, cca.value));
+                            static_cast<int>(reinterpret_cast<const char *>(&hdr->cca) - hdr_bytes);
+                        const int cca_value_off = static_cast<int>(
+                            reinterpret_cast<const char *>(&hdr->cca.value) - hdr_bytes);
                         if (nread < cca_base_off + static_cast<int>(sizeof(uint16_t))) {
                             WARN(1, "truncated TCP test header, ignoring CCA");
                         } else {
